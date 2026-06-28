@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF Redaction Tool</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  min-height: 100vh;
+  background: linear-gradient(160deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%);
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
+  color: #e2e8f0; padding: 32px 16px;
+}
+.wrap { max-width: 600px; margin: 0 auto; }
+.header { text-align: center; margin-bottom: 28px; }
+.pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.25);
+  border-radius: 20px; padding: 5px 14px; margin-bottom: 14px;
+  font-size: 12px; color: #fca5a5; font-weight: 600; letter-spacing: 0.07em;
+}
+h1 { font-size: clamp(20px,5vw,26px); font-weight: 800; margin-bottom: 4px; letter-spacing: -0.02em; }
+.sub { color: #64748b; font-size: 13px; }
+.card {
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 14px; padding: 20px; margin-bottom: 14px;
+}
+.card.green { border-color: rgba(16,185,129,0.25); }
+.drop {
+  border: 2px dashed rgba(99,102,241,0.4); border-radius: 10px;
+  padding: 32px 16px; text-align: center; cursor: pointer;
+  transition: border-color 0.2s; margin-bottom: 16px;
+}
+.drop:hover { border-color: rgba(99,102,241,0.8); }
+.drop-icon { font-size: 36px; margin-bottom: 8px; }
+.drop-label { font-weight: 600; color: #a5b4fc; font-size: 15px; margin-bottom: 4px; }
+.drop-sub { color: #475569; font-size: 12px; }
+label { font-size: 12px; color: #64748b; display: block; margin-bottom: 4px; font-weight: 600; letter-spacing: 0.04em; }
+input[type=text], input[type=password], textarea {
+  width: 100%; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 8px; padding: 9px 12px; color: #e2e8f0; font-size: 14px;
+  outline: none; margin-bottom: 12px; font-family: inherit;
+}
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { color: #475569; }
+.btn {
+  width: 100%; border: none; border-radius: 9px; padding: 12px;
+  font-size: 14px; font-weight: 700; cursor: pointer; color: white;
+  background: linear-gradient(135deg, #4f46e5, #6366f1);
+}
+.btn-red  { background: linear-gradient(135deg, #dc2626, #b91c1c); }
+.btn-green{ background: linear-gradient(135deg, #16a34a, #15803d); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.row { display: flex; gap: 10px; align-items: center; }
+.ghost {
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 9px; padding: 11px 16px; color: #94a3b8; font-size: 14px;
+  cursor: pointer; white-space: nowrap;
+}
+.spinner {
+  width: 40px; height: 40px; border: 3px solid #4f46e5;
+  border-top-color: transparent; border-radius: 50%;
+  animation: spin 0.9s linear infinite; margin: 0 auto 14px;
+}
+.spinner.red { border-color: #dc2626; border-top-color: transparent; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.hidden { display: none !important; }
+.err {
+  background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.3);
+  border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;
+  color: #fca5a5; font-size: 14px;
+}
+.ok {
+  background: rgba(16,185,129,0.07); border: 1px solid rgba(16,185,129,0.2);
+  border-radius: 8px; padding: 9px 12px; margin-bottom: 12px; font-size: 12px; color: #6ee7b7;
+}
+.warn {
+  background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.2);
+  border-radius: 8px; padding: 9px 12px; margin-bottom: 12px; font-size: 12px; color: #fcd34d;
+}
+.tag {
+  display: inline-block; background: rgba(239,68,68,0.12);
+  border: 1px solid rgba(239,68,68,0.3); border-radius: 5px;
+  padding: 2px 8px; margin: 2px 3px 2px 0;
+  font-size: 12px; font-family: monospace; color: #fca5a5;
+}
+.matches {
+  background: #0f172a; border-radius: 8px; padding: 10px;
+  max-height: 130px; overflow-y: auto; margin-bottom: 12px;
+  font-family: monospace; font-size: 12px;
+}
+.match-line { color: #94a3b8; padding: 2px 0; }
+.match-page { color: #4f46e5; }
+.footer { text-align: center; font-size: 11px; color: #334155; margin-top: 20px; }
+.divider { border: none; border-top: 1px solid rgba(255,255,255,0.06); margin: 14px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div class="pill">🔒 NHS DOCUMENT REDACTION</div>
+    <h1>PDF Confidentiality Tool</h1>
+    <div class="sub">NVIDIA NIM · Llama 3.3 70B · PyMuPDF</div>
+  </div>
+
+  <div id="errBox" class="err hidden"></div>
+
+  <!-- Upload card -->
+  <div id="uploadCard" class="card">
+    <div class="drop" onclick="document.getElementById('fileIn').click()"
+      ondrop="onDrop(event)" ondragover="event.preventDefault()">
+      <div class="drop-icon">📄</div>
+      <div class="drop-label" id="dropLabel">Upload PDF</div>
+      <div class="drop-sub">Click or drag & drop</div>
+      <input type="file" id="fileIn" accept="application/pdf" style="display:none" onchange="onFile(this)">
+    </div>
+
+    <label>NVIDIA API KEY</label>
+    <input type="password" id="apiKey" placeholder="nvapi-... (get one free at build.nvidia.com)">
+
+    <hr class="divider">
+
+    <label>PATIENT NAME HINT (optional — improves accuracy)</label>
+    <input type="text" id="hint" placeholder="e.g. John Smith">
+
+    <label>EXTRA STRINGS TO REDACT (one per line, optional)</label>
+    <textarea id="extras" rows="3" placeholder="e.g.&#10;701 182 4421&#10;The Caravan, Pengraig Isaf"></textarea>
+
+    <button class="btn" id="detectBtn" onclick="runDetect()" disabled>🔍 Detect with NVIDIA NIM</button>
+  </div>
+
+  <!-- Loading -->
+  <div id="loadingCard" class="card hidden" style="padding:40px;text-align:center">
+    <div class="spinner" id="loadSpinner"></div>
+    <div style="color:#a5b4fc;font-weight:600;margin-bottom:6px" id="loadMsg">Analysing...</div>
+    <div style="color:#475569;font-size:13px" id="loadSub"></div>
+  </div>
+
+  <!-- Review -->
+  <div id="reviewCard" class="card hidden">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,0.06)">
+      <span style="font-size:22px">🎯</span>
+      <div>
+        <div style="font-weight:700;font-size:15px">Detection Complete</div>
+        <div style="color:#64748b;font-size:13px" id="matchCount"></div>
+      </div>
+    </div>
+    <label>STRINGS SEARCHED FOR:</label>
+    <div id="tagBox" style="margin-bottom:12px"></div>
+    <label>MATCHES IN PDF (will be blacked out):</label>
+    <div class="matches" id="matchBox"></div>
+    <div class="ok">✅ PDF editing happens on the server — only text is sent to NVIDIA NIM, never the file itself.</div>
+    <div class="row">
+      <button class="btn btn-red" id="redactBtn" onclick="runRedact()" style="flex:1">🔒 Apply Redactions</button>
+      <button class="ghost" onclick="reset()">↩ Reset</button>
+    </div>
+  </div>
+
+  <!-- Redacting -->
+  <div id="redactingCard" class="card hidden" style="padding:40px;text-align:center">
+    <div class="spinner red"></div>
+    <div style="color:#fca5a5;font-weight:600">Applying redactions...</div>
+  </div>
+
+  <!-- Done -->
+  <div id="doneCard" class="card green hidden" style="padding:32px;text-align:center">
+    <div style="font-size:48px;margin-bottom:10px">✅</div>
+    <div style="color:#4ade80;font-weight:800;font-size:18px;margin-bottom:6px">Done!</div>
+    <div style="color:#64748b;font-size:14px;margin-bottom:22px" id="doneMsg"></div>
+    <div class="row" style="justify-content:center">
+      <button class="btn btn-green" id="dlBtn" style="width:auto;padding:12px 28px">⬇️ Download Redacted PDF</button>
+      <button class="ghost" onclick="reset()">Process Another</button>
+    </div>
+  </div>
+
+  <div class="footer">NVIDIA NIM Llama 3.3 70B · PyMuPDF redaction · no cloud storage</div>
+</div>
+
+<script>
+let currentFile = null, detectedData = null;
+const $ = id => document.getElementById(id);
+
+function show(id) {
+  ['uploadCard','loadingCard','reviewCard','redactingCard','doneCard']
+    .forEach(i => $(i).classList.add('hidden'));
+  $(id).classList.remove('hidden');
+}
+function setErr(msg) {
+  const b = $('errBox');
+  msg ? (b.textContent = '⚠️ ' + msg, b.classList.remove('hidden')) : b.classList.add('hidden');
+}
+function onDrop(e) { e.preventDefault(); if (e.dataTransfer.files[0]) selectFile(e.dataTransfer.files[0]); }
+function onFile(inp) { if (inp.files[0]) selectFile(inp.files[0]); }
+function selectFile(f) {
+  if (f.type !== 'application/pdf') { setErr('Please upload a PDF file.'); return; }
+  currentFile = f;
+  $('dropLabel').textContent = '✅ ' + f.name;
+  $('detectBtn').disabled = false;
+  setErr('');
+}
+async function runDetect() {
+  if (!currentFile) return;
+  const key = $('apiKey').value.trim();
+  if (!key) { setErr('Please enter your NVIDIA API key (get one free at build.nvidia.com)'); return; }
+  setErr('');
+  $('loadMsg').textContent = 'Extracting text & calling NVIDIA NIM...';
+  $('loadSub').textContent = 'Llama 3.3 70B identifying patient identifiers';
+  $('loadSpinner').className = 'spinner';
+  show('loadingCard');
+  const form = new FormData();
+  form.append('file', currentFile);
+  form.append('hint', $('hint').value);
+  form.append('extras', $('extras').value);
+  form.append('apiKey', key);
+  try {
+    const res = await fetch('/detect', { method:'POST', body:form });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Server error');
+    detectedData = data;
+    showReview(data);
+  } catch(e) { setErr(e.message); show('uploadCard'); }
+}
+function showReview(data) {
+  $('matchCount').textContent = `${data.boxes.length} text element${data.boxes.length !== 1 ? 's' : ''} to redact`;
+  $('tagBox').innerHTML = (data.textToRedact||[]).map(t => `<span class="tag">${t}</span>`).join('') || '<span style="color:#475569;font-size:13px">None detected</span>';
+  if (data.boxes.length === 0) {
+    $('matchBox').innerHTML = '<span style="color:#ef4444">⚠️ No text layer found. PDF may be a scanned image. Add exact strings in the extras field and retry.</span>';
+    $('redactBtn').disabled = true;
+  } else {
+    const seen = new Map();
+    data.boxes.forEach(b => seen.set(b.matchedText + b.page, b));
+    $('matchBox').innerHTML = [...seen.values()].map(b =>
+      `<div class="match-line"><span class="match-page">p${b.page}</span> · "${b.matchedText}"</div>`).join('');
+    $('redactBtn').disabled = false;
+  }
+  show('reviewCard');
+}
+async function runRedact() {
+  show('redactingCard');
+  try {
+    const res = await fetch('/redact', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(detectedData),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Redaction failed');
+    $('doneMsg').textContent = `${detectedData.boxes.length} element${detectedData.boxes.length !== 1 ? 's' : ''} permanently blacked out`;
+    $('dlBtn').onclick = () => window.location.href = '/download';
+    show('doneCard');
+  } catch(e) { setErr(e.message); show('reviewCard'); }
+}
+function reset() {
+  currentFile = null; detectedData = null;
+  $('dropLabel').textContent = 'Upload PDF';
+  $('detectBtn').disabled = true;
+  $('hint').value = ''; $('extras').value = ''; $('fileIn').value = '';
+  setErr(''); show('uploadCard');
+}
+</script>
+</body>
+</html>
